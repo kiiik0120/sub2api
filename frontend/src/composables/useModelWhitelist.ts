@@ -498,6 +498,7 @@ export function getModelsByPlatform(platform: string): string[] {
   switch (platform) {
     case 'ark_multimodal': return ['doubao-embedding-vision-251215']
     case 'heygen': return ['heygen-avatar-video']
+    case 'edgecloud': return ['magi-2']
     case 'openai': return openaiModels
     case 'anthropic':
     case 'claude': return claudeModels

@@ -22,6 +22,7 @@ const concretePlatforms = [
   'grok',
   'heygen',
   'ark_multimodal',
+  'edgecloud',
   'kimi',
   'zhipu',
   'deepseek',
@@ -61,11 +62,11 @@ describe('platform catalog with a newly registered platform', () => {
   it('keeps the built-in catalog equal to the legacy literals', () => {
     expect(listPlatformIds()).toEqual(concretePlatforms)
     expect(compositePrecedencePlatformIds()).toEqual([
-      'anthropic', 'gemini', 'openai', 'antigravity', 'grok', 'heygen', 'ark_multimodal',
+      'anthropic', 'gemini', 'openai', 'antigravity', 'grok', 'heygen', 'ark_multimodal', 'edgecloud',
       'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline'
     ])
     expect(CONCRETE_PLATFORM_OPTIONS.map((option) => option.label)).toEqual([
-      'Anthropic', 'OpenAI', 'Gemini', 'Antigravity', 'Grok', 'HeyGen', '火山多模态向量',
+      'Anthropic', 'OpenAI', 'Gemini', 'Antigravity', 'Grok', 'HeyGen', '火山多模态向量', 'EdgeCloud',
       'Kimi', 'Zhipu GLM', 'DeepSeek', 'MiniMax', 'OpenCode', 'TypeSafe / Jev', 'Command Code', 'Cline'
     ])
     expect(platformLabel('zhipu')).toBe('Zhipu GLM')

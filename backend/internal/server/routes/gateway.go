@@ -64,6 +64,10 @@ func RegisterGatewayRoutes(
 		dispatchCodexModelsGateway(c, h.OpenAIGateway.CodexModels, h.Gateway.CodexModels)
 	}
 	modelsHandler := func(c *gin.Context) {
+		if getGroupPlatform(c) == service.PlatformEdgeCloud {
+			h.OpenAIGateway.EdgeCloudModels(c)
+			return
+		}
 		if getGroupPlatform(c) == service.PlatformHeyGen {
 			h.OpenAIGateway.HeyGenModels(c)
 			return
@@ -205,6 +209,7 @@ func RegisterGatewayRoutes(
 	gateway.Use(compositeTarget)
 	gateway.Use(arkMultimodalPlatformScope())
 	gateway.Use(requireGroupAnthropic)
+	gateway.Use(edgeCloudPlatformScope(h.OpenAIGateway))
 	{
 		// /v1/messages: auto-route based on group platform
 		gateway.POST("/messages", func(c *gin.Context) {
@@ -372,6 +377,7 @@ func RegisterGatewayRoutes(
 	gemini.Use(groupModelAllowlist)
 	gemini.Use(compositeGeminiTarget)
 	gemini.Use(requireGroupGoogle)
+	gemini.Use(edgeCloudPlatformScope(h.OpenAIGateway))
 	{
 		gemini.GET("/models", h.Gateway.GeminiV1BetaListModels)
 		gemini.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
@@ -397,6 +403,9 @@ func RegisterGatewayRoutes(
 	// 之前，避免逐条路由手工维护链导致漏挂。
 	rootRoute := func(method, path string, limit gin.HandlerFunc, handler gin.HandlerFunc) {
 		handler = scopeArkMultimodalRoute(method, path, handler)
+		if method != http.MethodGet || (path != "/v1/models" && path != "/models") {
+			handler = scopeEdgeCloudRoute(handler, h.OpenAIGateway)
+		}
 		r.Handle(method, path, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic, handler)
 	}
 	for _, prefix := range []string{"/api/v3", "/v3", "/v1", ""} {
@@ -405,6 +414,7 @@ func RegisterGatewayRoutes(
 		rootRoute(http.MethodDelete, prefix+"/contents/generations/tasks/:task_id", bodyLimit, h.OpenAIGateway.SeedanceTasks)
 	}
 	registerArkMultimodalRoutes(rootRoute, bodyLimit, h.OpenAIGateway)
+	registerEdgeCloudRoutes(rootRoute, bodyLimit, h.OpenAIGateway)
 	rootRoute(http.MethodPost, handler.EndpointMediaKitASRTasks, bodyLimit, h.OpenAIGateway.MediaKitASRTasks)
 	rootRoute(http.MethodGet, handler.EndpointMediaKitASRTasks+"/:task_id", bodyLimit, h.OpenAIGateway.MediaKitASRTasks)
 	rootRoute(http.MethodPost, "/responses", bodyLimit, responsesHandler)
@@ -419,6 +429,7 @@ func RegisterGatewayRoutes(
 	codexDirect := r.Group("/backend-api/codex")
 	codexDirect.Use(bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic)
 	codexDirect.Use(arkMultimodalPlatformScope())
+	codexDirect.Use(edgeCloudPlatformScope(h.OpenAIGateway))
 	{
 		codexDirect.POST("/realtime/calls", h.OpenAIGateway.Live)
 		codexDirect.GET("/:call_id", h.OpenAIGateway.LiveSideband)

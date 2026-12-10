@@ -190,6 +190,20 @@
           </button>
           <button
             type="button"
+            data-testid="platform-button-edgecloud"
+            @click="form.platform = 'edgecloud'"
+            :class="[
+              'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
+              form.platform === 'edgecloud'
+                ? 'bg-white text-primary-600 shadow-sm dark:bg-dark-600 dark:text-primary-400'
+                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+            ]"
+          >
+            <Icon name="key" size="sm" />
+            EdgeCloud
+          </button>
+          <button
+            type="button"
             @click="selectTypeSafePlatform()"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
@@ -544,8 +558,8 @@
 
       <!-- OpenCode Zen vs Go -->
       <div
-        v-if="form.platform === 'heygen' || form.platform === 'ark_multimodal'"
-        :data-testid="form.platform === 'heygen' ? 'heygen-account-type' : 'ark-multimodal-account-type'"
+        v-if="form.platform === 'heygen' || form.platform === 'ark_multimodal' || form.platform === 'edgecloud'"
+        :data-testid="form.platform === 'edgecloud' ? 'edgecloud-account-type' : form.platform === 'heygen' ? 'heygen-account-type' : 'ark-multimodal-account-type'"
       >
         <label class="input-label">{{ t('admin.accounts.accountType') }}</label>
         <div class="rounded-lg border-2 border-purple-500 bg-purple-50 p-3 text-sm font-medium dark:bg-purple-900/20">
@@ -4295,7 +4309,7 @@ const withUpstreamRequestIdHeader = <T extends Record<string, unknown> | undefin
 const baseUrlHint = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.openai.baseUrlHint')
   if (form.platform === 'gemini') return t('admin.accounts.gemini.baseUrlHint')
-  if (form.platform === 'grok' || form.platform === 'heygen' || form.platform === 'ark_multimodal') return ''
+  if (form.platform === 'grok' || form.platform === 'heygen' || form.platform === 'ark_multimodal' || form.platform === 'edgecloud') return ''
   return t('admin.accounts.baseUrlHint')
 })
 
@@ -4303,7 +4317,7 @@ const apiKeyHint = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.openai.apiKeyHint')
   if (form.platform === 'gemini') return t('admin.accounts.gemini.apiKeyHint')
   // Grok 与多协议供应商没有对应的说明文案；通用文案指 Claude Console Key。
-  if (form.platform === 'grok' || form.platform === 'heygen' || form.platform === 'ark_multimodal' || isMultiProtocolPlatform.value) return ''
+  if (form.platform === 'grok' || form.platform === 'heygen' || form.platform === 'ark_multimodal' || form.platform === 'edgecloud' || isMultiProtocolPlatform.value) return ''
   return t('admin.accounts.apiKeyHint')
 })
 
@@ -4324,6 +4338,8 @@ const apiKeyBaseUrlPlaceholder = computed(() => {
       return 'https://ark.cn-beijing.volces.com/api/v3'
     case 'heygen':
       return 'https://api.heygen.com/v3'
+    case 'edgecloud':
+      return 'https://api.edgecloudapp.com/v2/llm'
     case 'typesafe':
       return 'https://api.typesafe.ai'
     default:
@@ -4343,6 +4359,8 @@ const apiKeyValuePlaceholder = computed(() => {
       return 'Ark API Key'
     case 'heygen':
       return 'HeyGen API Key'
+    case 'edgecloud':
+      return 'EdgeCloud API Key'
     case 'kimi':
       return 'sk-...'
     case 'zhipu':
@@ -5227,6 +5245,8 @@ watch(
                 ? 'https://ark.cn-beijing.volces.com/api/v3'
               : newPlatform === 'heygen'
                 ? 'https://api.heygen.com/v3'
+              : newPlatform === 'edgecloud'
+                ? 'https://api.edgecloudapp.com/v2/llm'
               : newPlatform === 'typesafe'
                 ? 'https://api.typesafe.ai'
               : 'https://api.anthropic.com'
@@ -5280,6 +5300,12 @@ watch(
       accountCategory.value = 'apikey'
       modelRestrictionMode.value = 'whitelist'
       allowedModels.value = ['heygen-avatar-video']
+      upstreamBillingAutoProbeEnabled.value = false
+    }
+    if (newPlatform === 'edgecloud') {
+      accountCategory.value = 'apikey'
+      modelRestrictionMode.value = 'whitelist'
+      allowedModels.value = ['magi-2']
       upstreamBillingAutoProbeEnabled.value = false
     }
     // Reset Bedrock fields when switching platforms
@@ -6210,6 +6236,8 @@ const handleSubmit = async () => {
             ? 'https://ark.cn-beijing.volces.com/api/v3'
           : form.platform === 'heygen'
             ? 'https://api.heygen.com/v3'
+          : form.platform === 'edgecloud'
+            ? 'https://api.edgecloudapp.com/v2/llm'
           : form.platform === 'typesafe'
             ? 'https://api.typesafe.ai'
           : 'https://api.anthropic.com'
