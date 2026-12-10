@@ -48,6 +48,12 @@
       "cn_provider": false
     },
     {
+      "id": "edgecloud",
+      "display_name": "EdgeCloud",
+      "gateway": "openai",
+      "cn_provider": false
+    },
+    {
       "id": "kimi",
       "display_name": "Kimi",
       "gateway": "openai",
@@ -300,6 +306,7 @@
     "grok",
     "heygen",
     "ark_multimodal",
+    "edgecloud",
     "kimi",
     "zhipu",
     "deepseek",

@@ -239,6 +239,27 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     wrapper.unmount()
   })
 
+  it('creates a dedicated EdgeCloud account without probing another protocol', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="platform-button-edgecloud"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(OAuthAuthorizationFlowStub).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="edgecloud-account-type"]').exists()).toBe(true)
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('EdgeCloud test')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-edgecloud-key')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).toHaveBeenCalledWith(expect.objectContaining({
+      platform: 'edgecloud', type: 'apikey', upstream_billing_probe_enabled: false,
+      credentials: expect.objectContaining({
+        base_url: 'https://api.edgecloudapp.com/v2/llm', api_key: 'test-edgecloud-key',
+        model_mapping: { 'magi-2': 'magi-2' }
+      })
+    }))
+    expect(probeUpstreamBillingMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('creates a HeyGen API-key account with the native base URL and video model', async () => {
     const wrapper = mountModal()
     await wrapper.get('[data-testid="platform-button-heygen"]').trigger('click')

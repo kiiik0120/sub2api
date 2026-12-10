@@ -124,6 +124,8 @@ func DetectModelPlatform(model string) (string, bool) {
 	}
 
 	switch {
+	case normalized == EdgeCloudVideoModel:
+		return PlatformEdgeCloud, true
 	case normalized == ArkMultimodalEmbeddingModel:
 		return PlatformArkMultimodal, true
 	case normalized == HeyGenVideoModel:

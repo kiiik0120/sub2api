@@ -34,6 +34,9 @@ func NormalizeVideoBillingDurationSecondsOrDefault(durationSeconds int) int {
 // HeyGen reports completed output duration and supports videos longer than
 // Grok's request limit. Keep the existing Grok policy for all other models.
 func normalizeVideoBillingDurationForModel(model string, durationSeconds int) int {
+	if strings.EqualFold(strings.TrimSpace(model), EdgeCloudVideoModel) {
+		return NormalizeEdgeCloudVideoDuration(durationSeconds)
+	}
 	if strings.EqualFold(strings.TrimSpace(model), HeyGenVideoModel) {
 		return max(0, durationSeconds)
 	}
