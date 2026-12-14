@@ -287,7 +287,7 @@ func applyAdaptedGrokVideoHeaders(req *http.Request, account *Account, token, co
 		}
 		req.Header.Set("Content-Type", contentType)
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 }
 
 func videoAdapterOperation(endpoint GrokMediaEndpoint) (videoadapter.Operation, bool) {

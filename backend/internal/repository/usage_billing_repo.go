@@ -21,7 +21,7 @@ type usageBillingRepository struct {
 	koxBilling *koxbilling.Service
 }
 
-func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, deps ...any) service.UsageBillingRepository {
+func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, deps ...any) service.UsageBillingBatchRepository {
 	r := &usageBillingRepository{db: sqlDB}
 	for _, dep := range deps {
 		switch v := dep.(type) {
@@ -39,7 +39,7 @@ func NewUsageBillingRepositoryWithDependencies(
 	sqlDB *sql.DB,
 	usageLogs service.UsageLogRepository,
 	koxBilling *koxbilling.Service,
-) service.UsageBillingRepository {
+) service.UsageBillingBatchRepository {
 	return &usageBillingRepository{db: sqlDB, usageLogs: usageLogs, koxBilling: koxBilling}
 }
 
@@ -79,12 +79,27 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, err
 	}
 
+	candidate, _ := ctx.Value(ctxkey.ClientRequestID).(string)
+	if err := r.recordUsageInTx(ctx, tx, cmd, candidate); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	tx = nil
+	return result, nil
+}
+
+// Only newly claimed commands may write usage and the KOX outbox. Keep both
+// records in the debit transaction so that batch fallback cannot double-charge.
+func (r *usageBillingRepository) recordUsageInTx(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, candidate string) error {
 	if r.usageLogs != nil && cmd.LocalUsageLog != nil {
 		if writer, ok := r.usageLogs.(interface {
 			CreateInTx(context.Context, *sql.Tx, *service.UsageLog) (bool, error)
 		}); ok {
 			if _, err := writer.CreateInTx(ctx, tx, cmd.LocalUsageLog); err != nil {
-				return nil, fmt.Errorf("create local usage log in billing transaction: %w", err)
+				return fmt.Errorf("create local usage log in billing transaction: %w", err)
 			}
 		}
 	}
@@ -95,7 +110,7 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 	}
 	if r.koxBilling != nil && cmd.LocalUsageLog != nil {
 		externalCallID := strings.TrimPrefix(cmd.RequestID, "client:")
-		if candidate, _ := ctx.Value(ctxkey.ClientRequestID).(string); candidate != "" {
+		if candidate != "" {
 			if _, err := uuid.Parse(candidate); err == nil {
 				externalCallID = candidate
 			}
@@ -128,15 +143,11 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 			},
 		})
 		if err != nil {
-			return nil, fmt.Errorf("record kox usage: %w", err)
+			return fmt.Errorf("record kox usage: %w", err)
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	tx = nil
-	return result, nil
+	return nil
 }
 
 func koxBillingTypeName(v int8, mode string) string {
@@ -509,9 +520,9 @@ func userExistsForBilling(ctx context.Context, tx *sql.Tx, userID int64) (bool, 
 	return true, nil
 }
 
-func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID int64, amount float64) (bool, error) {
-	var exhausted bool
-	err := tx.QueryRowContext(ctx, `
+// usageBillingAPIKeyQuotaUpdate 累加 Key 已用额度（$1），本次累加从未达额度跨到达到额度时把 active 状态置为额度耗尽。
+// 参数：$1=金额 $2=api_key_id $3=active 状态 $4=额度耗尽状态。
+const usageBillingAPIKeyQuotaUpdate = `
 		UPDATE api_keys
 		SET quota_used = quota_used + $1,
 			status = CASE
@@ -523,7 +534,11 @@ func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID 
 				ELSE status
 			END,
 			updated_at = NOW()
-		WHERE id = $2 AND deleted_at IS NULL
+		WHERE id = $2 AND deleted_at IS NULL`
+
+func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID int64, amount float64) (bool, error) {
+	var exhausted bool
+	err := tx.QueryRowContext(ctx, usageBillingAPIKeyQuotaUpdate+`
 		RETURNING quota > 0 AND quota_used >= quota AND quota_used - $1 < quota
 	`, amount, apiKeyID, service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).Scan(&exhausted)
 	if errors.Is(err, sql.ErrNoRows) {
