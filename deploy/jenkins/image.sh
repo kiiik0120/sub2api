@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
+fail() { echo "$1" >&2; exit 1; }
 registry=harbor.local.moglas.cn
 repository="$registry/library/sub-2-rl"
-[[ $REVISION =~ ^[0-9a-f]{40}$ && $IMAGE_TAG =~ ^[0-9a-f]{9}-[0-9]{14}$ ]]
-[[ ${IMAGE_TAG:0:9} == "${REVISION:0:9}" ]]
+[[ $REVISION =~ ^[0-9a-f]{40}$ && $IMAGE_TAG =~ ^[0-9a-f]{9}-[0-9]{14}$ ]] || fail "Invalid revision or tag"
+[[ ${IMAGE_TAG:0:9} == "${REVISION:0:9}" ]] || fail "Tag does not match revision"
 image="$repository:$IMAGE_TAG"
 if [[ $1 == cleanup ]]; then
     docker image rm "$image" >/dev/null 2>&1 || true
     exit 0
 fi
-[[ $(git rev-parse HEAD) == "$REVISION" && $(git rev-parse refs/remotes/origin/main) == "$REVISION" ]]
+[[ $(git rev-parse HEAD) == "$REVISION" && $(git rev-parse refs/remotes/origin/main) == "$REVISION" ]] || fail "Checkout does not match origin/main"
 version=$(git show "$REVISION:backend/cmd/server/VERSION" | tr -d '[:space:]')
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]]
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || fail "Invalid version"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 
@@ -19,7 +20,8 @@ case "${1:-}" in
 build)
     git archive "$REVISION" | tar -x -C "$temp"
     # Use the agent's built-in Dockerfile frontend without fetching docker/dockerfile.
-    sed -i '1{/^# syntax=docker\/dockerfile:1\.7$/d;}' "$temp/Dockerfile"
+    sed -i.bak '1{/^# syntax=docker\/dockerfile:1\.7$/d;}' "$temp/Dockerfile"
+    rm "$temp/Dockerfile.bak"
     # Reuse the build node's egress for dependency downloads only.
     HTTPS_PROXY=$(docker info --format '{{.HTTPSProxy}}')
     export HTTPS_PROXY
@@ -35,16 +37,16 @@ build)
         grep -F "Sub2API $version (commit: $REVISION,"
     ;;
 publish)
-    [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$REVISION" ]]
+    [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$REVISION" ]] || fail "Image revision mismatch"
     export DOCKER_CONFIG="$temp"
     printf '%s' "$HARBOR_PASSWORD" | docker login "$registry" --username "$HARBOR_USER" --password-stdin
     unset HARBOR_PASSWORD HARBOR_USER
     docker push "$image" | tee "$temp/push.log"
     digest=$(awk '/digest: sha256:/ {print $3}' "$temp/push.log")
-    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Missing push digest"
     remote=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' |
         python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
-    [[ $remote == "$digest" ]]
+    [[ $remote == "$digest" ]] || fail "Remote digest mismatch"
     printf '%s\n%s@%s\ncommit=%s\nversion=%s\nplatform=linux/amd64\n' \
         "$image" "$repository" "$digest" "$REVISION" "$version" | tee image.txt
     ;;
