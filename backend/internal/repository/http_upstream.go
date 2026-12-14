@@ -211,7 +211,11 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 	}
 
 	// 获取或创建对应的客户端，并标记请求占用
-	entry, err := s.acquireClientWithProfile(proxyURL, accountID, accountConcurrency, profile)
+	var policy service.OpenAITransportPolicy
+	if profile == service.HTTPUpstreamProfileOpenAI {
+		policy = service.OpenAITransportFromContext(req.Context())
+	}
+	entry, err := s.getClientEntryWithPolicy(proxyURL, accountID, accountConcurrency, profile, true, true, policy)
 	if err != nil {
 		return nil, err
 	}
@@ -713,7 +717,10 @@ func (s *httpUpstreamService) getOrCreateClient(proxyURL string, accountID int64
 // markInFlight=true 时会标记进行中请求，用于请求路径防止被淘汰
 // enforceLimit=true 时会限制客户端数量，超限且无法淘汰时返回错误
 func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile, markInFlight bool, enforceLimit bool) (*upstreamClientEntry, error) {
-	// 获取隔离模式
+	return s.getClientEntryWithPolicy(proxyURL, accountID, accountConcurrency, profile, markInFlight, enforceLimit, service.OpenAITransportPolicy{})
+}
+
+func (s *httpUpstreamService) getClientEntryWithPolicy(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile, markInFlight, enforceLimit bool, policy service.OpenAITransportPolicy) (*upstreamClientEntry, error) {
 	isolation := s.getIsolationMode()
 	// 标准化代理 URL 并解析
 	proxyKey, parsedProxy, err := normalizeProxyURL(proxyURL)
@@ -722,10 +729,22 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	}
 	// 根据请求 profile（例如 OpenAI）选择协议模式
 	protocolMode := s.resolveProtocolMode(profile, proxyKey, parsedProxy)
+	switch policy.Protocol {
+	case "http1":
+		protocolMode = upstreamProtocolModeOpenAIH1
+	case "http2":
+		if protocolMode != upstreamProtocolModeOpenAIH1Fallback {
+			protocolMode = upstreamProtocolModeOpenAIH2
+		}
+	}
 	settings := s.resolvePoolSettings(isolation, accountConcurrency)
 	settings = s.applyProfilePoolSettings(settings, profile)
 	// 构建缓存键（根据隔离策略不同）
 	cacheKey := buildCacheKey(isolation, proxyKey, accountID, protocolMode)
+	if policy.Pool != "" {
+		// Even with global proxy-only pooling, isolated image traffic stays per account.
+		cacheKey = buildCacheKey(config.ConnectionPoolIsolationAccountProxy, proxyKey, accountID, protocolMode) + "|pool:" + policy.Pool
+	}
 	// 构建连接池配置键（用于检测配置变更）
 	poolKey := buildPoolKey(settings, protocolMode)
 

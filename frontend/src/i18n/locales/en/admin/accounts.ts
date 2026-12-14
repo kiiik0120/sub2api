@@ -684,6 +684,24 @@ export default {
         responsesModeForceChatCompletions: 'Force Chat Completions',
         responsesModeTextDisabledHint:
           'Not applicable when the Responses / Chat Completions endpoint is not enabled.',
+        transport: {
+          title: 'Upstream connections and images',
+          moldex: 'On Moldex, Auto assigns separate HTTP/1.1 pools to image generation and editing. Select Shared and Inherit account to restore the original policy.',
+          hint: 'Auto keeps the existing account policy. Isolated separates image generation, editing and other requests.',
+          protocol: 'Account HTTP protocol',
+          auto: 'Auto',
+          pool: 'Image connection pool',
+          isolated: 'Isolated',
+          shared: 'Shared (same protocol)',
+          imageProtocol: 'Image HTTP protocol',
+          inherit: 'Inherit account',
+          format: 'Default image response format',
+          unchanged: 'Leave unchanged',
+          limit: 'Image concurrency per instance',
+          unlimited: 'No extra limit',
+          timing: 'Log non-streaming image timings',
+          note: 'The format only fills an omitted value on non-streaming requests. Check provider support first. The limit covers edits and generation together. Excess requests receive HTTP 429.'
+        },
         imagesUrlToB64Json: 'Image result URL to base64',
         imagesUrlToB64JsonDesc:
           'Only applies to non-streaming Images responses of OpenAI API Key accounts. When an upstream image item has a url but no b64_json, the gateway downloads the url and fills b64_json with its base64 content (url is kept) for clients built on the official API; the response is returned unchanged if the download fails.',
